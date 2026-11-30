@@ -1,6 +1,6 @@
 # Modelagem de Dados (rascunho)
 
-> Versão para validar. Ela será convertida em `prisma/schema.prisma` na Etapa 1 do [plano](./PLANO_DO_PROJETO.md).
+> ✅ Implementado em [`prisma/schema.prisma`](../prisma/schema.prisma) (Etapa 1, migração `inicial`). **Os dois devem ser mantidos em sincronia.**
 > Atualizado em 2026-11-23: cardápio personalizável (RN-11), tamanhos de marmita (RN-39), configurações editáveis (§6 do estudo), envio ativo (RN-27) e pausa do bot (RN-29).
 > Atualizado em 2026-11-24: escolhas da marmita (RN-70 a RN-73), entrega por região (RN-75), envio só semanal (RN-27).
 
@@ -19,6 +19,8 @@
 ```mermaid
 erDiagram
     User ||--o| Customer : "vincula (futuro)"
+    User ||--o{ Session : "sessões"
+    User ||--o{ Account : "formas de login"
     Customer ||--o{ Order : faz
     Customer ||--o{ Feedback : envia
     Customer ||--o{ Conversation : conversa
@@ -40,11 +42,23 @@ erDiagram
     DeliveryArea ||--o{ Order : "região"
 
     User {
-        uuid id
+        string id
         string name
         string email UK
-        string passwordHash
+        bool emailVerified
         Role role
+    }
+    Session {
+        string id
+        string token UK
+        datetime expiresAt
+        string userId FK
+    }
+    Account {
+        string id
+        string providerId "credential"
+        string password "hash"
+        string userId FK
     }
     Customer {
         uuid id
@@ -218,7 +232,7 @@ erDiagram
 | `BroadcastKind` | `WEEKLY_MENU` (outros tipos podem ser adicionados depois) |
 | `BroadcastStatus` | `SCHEDULED`, `SENDING`, `DONE`, `FAILED` |
 | `DeliveryStatus` | `PENDING`, `SENT`, `DELIVERED`, `READ`, `FAILED` |
-| `HolidaySource` | `NATIONAL_API`, `MANUAL` |
+| `HolidaySource` | `NATIONAL` (calculado pelo sistema, RN-03), `MANUAL` |
 | `SectionKind` | `CHOICE` (cliente escolhe, ex.: Carnes), `INCLUDED` (vai por padrão, ex.: Complementos), `SEPARATE` (vai separado, ex.: Saladas) |
 
 ## Seed inicial (reproduz o cardápio atual)
@@ -245,3 +259,5 @@ erDiagram
 - `ChatMessage.waMessageId` único garante **idempotência**: o WhatsApp pode reenviar o mesmo webhook.
 - `Setting` guarda configurações e textos do bot por chave (`orders.cutoff.time`, `bot.greeting`...). Lista em [Onde alterar configurações](./ESTUDO_DE_NEGOCIO.md#6-onde-alterar-configurações).
 - `Order.number` é sequencial e legível ("Pedido #42") para impressão e conversa.
+- **Autenticação (Better Auth, ADR-004):** as tabelas `user`, `session`, `account` e `verification` seguem o formato exigido pelo Better Auth. A senha não fica no `User`: fica com hash em `Account.password` (`providerId = "credential"`). Os IDs dessas tabelas são texto gerado pelo Better Auth; as demais tabelas usam UUID.
+- O Prisma Client é gerado em `src/generated/prisma` (fora do Git), por `npm install` (postinstall) ou `npm run db:generate`.

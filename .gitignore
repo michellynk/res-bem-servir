@@ -25,3 +25,4 @@ test-results/
 *.log
 *.pem
 .DS_Store
+src/generated/

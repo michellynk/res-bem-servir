@@ -55,7 +55,7 @@ Ela **não quer publicar o cardápio inteiro nas redes sociais**, por receio de 
 |--------|-------|--------|
 | RN-01 | O restaurante funciona de segunda a sexta. | ✅ |
 | RN-02 | Feriados que caem de segunda a sexta são dias **fechados**: sem cardápio e sem pedidos. | ✅ |
-| RN-03 | Feriados nacionais são importados automaticamente (BrasilAPI). Feriados estaduais/municipais e folgas pontuais são cadastrados manualmente pela gerente. | 🟡 |
+| RN-03 | Feriados nacionais são **calculados pelo próprio sistema** (inclusive Paixão de Cristo, que muda de data, e Consciência Negra) e gravados para o ano atual e o seguinte. Carnaval e Corpus Christi são pontos facultativos e não entram automaticamente. Feriados estaduais/municipais e folgas pontuais são cadastrados manualmente pela gerente. | ✅ |
 | RN-04 | A gerente pode marcar qualquer dia útil como fechado (ex.: emenda, imprevisto). | 🟡 |
 | RN-05 | **Horário de funcionamento** do restaurante: **11h00 às 14h00**. | ✅ |
 | RN-06 | **Entregas** acontecem até **12h00**. Os pedidos com entrega vão até 11h30 (RN-75). | ✅ |
@@ -313,7 +313,8 @@ Regras que podem mudar com frequência **não ficam fixas no código**: ficam em
 | Tamanhos e preços (RN-39) | Cardápio → Tamanhos e preços | tabela `MarmitaSize` | Pequena, Grande (seed, preço a cadastrar) |
 | Seções, itens fixos, cabeçalho e rodapé (RN-11) | Cardápio → Modelo | tabelas `MenuTemplate*` | modelo do exemplo (seed) |
 
-> As regras de horário limite (geral e de entrega) ficam em `src/server/orders/cutoff.ts` (planejado). Quando o código existir, esta tabela será conferida e mantida atualizada.
+> ✅ Os valores padrão e a validação de todas as configurações acima já existem em `src/server/settings/defaults.ts` (Etapa 1). Para ler/salvar: `getSetting` / `setSetting` em `src/server/settings/settings.ts`. As telas do painel para editar vêm nas etapas seguintes.
+> As regras de horário limite (geral e de entrega) ficarão em `src/server/orders/cutoff.ts` (Etapa 4).
 
 ---
 
@@ -327,3 +328,4 @@ Regras que podem mudar com frequência **não ficam fixas no código**: ficam em
 | 2026-11-24 | Respondidas Q-17, Q-18 e parte da Q-16. RN-74 restrita à semana atual. RN-75 definida. Novas regras RN-76 (bairro escolhido numa lista) e RN-77 (sem taxa por enquanto, mas prevista). |
 | 2026-11-24 | Respondidas Q-06, Q-08, Q-09, Q-10, Q-11 e Q-13. Novas regras RN-05, RN-06, RN-32a, RN-62, RN-78 a RN-81. RN-32 detalhada. RN-38 descartada. Envio semanal padrão passa para 11h. Novas questões Q-19, Q-20 e Q-21. |
 | 2026-11-24 | Respondidas Q-19, Q-20 e Q-21. Bot atende das 10h às 14h e envio semanal às 10h, ambos configuráveis (RN-82). Gerente é a única usuária, com acesso total (RN-62). Conferência manual do Pix (RN-79b). A documentação passa a chamar a usuária do painel de **gerente**. |
+| 2026-11-30 | Etapa 1: RN-03 passa a calcular os feriados nacionais localmente (sem BrasilAPI). Valores padrão das configurações implementados em `src/server/settings/defaults.ts`. |

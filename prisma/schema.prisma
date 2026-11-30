@@ -1,0 +1,443 @@
+// Schema do banco — RBS Refeições Bem Servir.
+// Documentação: docs/MODELAGEM_DADOS.md (manter os dois em sincronia).
+// Datas de cardápio usam @db.Date (sem hora), no fuso America/Sao_Paulo.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ─────────────────────────────────────────────────────────────
+// Autenticação (formato exigido pelo Better Auth — ADR-004)
+// ─────────────────────────────────────────────────────────────
+
+/// Quem faz login. Hoje só a gerente (ADMIN, RN-62).
+model User {
+  id            String    @id
+  name          String
+  email         String    @unique
+  emailVerified Boolean   @default(false)
+  image         String?
+  role          Role      @default(ADMIN)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  sessions      Session[]
+  accounts      Account[]
+  customer      Customer?
+
+  @@map("user")
+}
+
+model Session {
+  id        String   @id
+  expiresAt DateTime
+  token     String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  ipAddress String?
+  userAgent String?
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("session")
+}
+
+/// Forma de login. Para e-mail e senha, providerId = "credential" e a senha fica em `password` (hash).
+model Account {
+  id                    String    @id
+  accountId             String
+  providerId            String
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@index([userId])
+  @@map("account")
+}
+
+model Verification {
+  id         String   @id
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+  @@map("verification")
+}
+
+enum Role {
+  ADMIN // gerente: acesso total (RN-62)
+  STAFF // reservado para funcionários
+  CUSTOMER // futuro: cliente com login no site
+}
+
+// ─────────────────────────────────────────────────────────────
+// Clientes
+// ─────────────────────────────────────────────────────────────
+
+/// Quem compra. Cliente de WhatsApp existe sem login; no futuro é vinculado a um User pelo telefone.
+model Customer {
+  id           String               @id @default(uuid()) @db.Uuid
+  name         String?
+  phone        String               @unique // formato E.164, ex.: +5541999999999
+  address      String?
+  menuOptIn    Boolean              @default(false) // aceita receber o cardápio semanal (RN-27)
+  optInAt      DateTime?
+  optOutAt     DateTime?
+  userId       String?              @unique
+  user         User?                @relation(fields: [userId], references: [id], onDelete: SetNull)
+  orders       Order[]
+  feedbacks    Feedback[]
+  conversation Conversation[]
+  broadcasts   BroadcastRecipient[]
+  createdAt    DateTime             @default(now())
+  updatedAt    DateTime             @updatedAt
+}
+
+// ─────────────────────────────────────────────────────────────
+// Cardápio (RN-10 a RN-19)
+// ─────────────────────────────────────────────────────────────
+
+/// Formato prévio do cardápio (RN-11).
+model MenuTemplate {
+  id         String        @id @default(uuid()) @db.Uuid
+  title      String // "RBS – REFEIÇÕES BEM SERVIR"
+  footerNote String? // "OBS.: Na falta de produtos no mercado..."
+  isDefault  Boolean       @default(false)
+  sections   MenuSection[]
+  createdAt  DateTime      @default(now())
+  updatedAt  DateTime      @updatedAt
+}
+
+/// Coluna do cardápio (Carnes, Complementos, Saladas...).
+model MenuSection {
+  id         String                  @id @default(uuid()) @db.Uuid
+  templateId String                  @db.Uuid
+  template   MenuTemplate            @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  name       String
+  kind       SectionKind
+  sortOrder  Int
+  active     Boolean                 @default(true)
+  fixedItems MenuTemplateFixedItem[]
+  items      MenuItem[]
+
+  @@index([templateId, sortOrder])
+}
+
+enum SectionKind {
+  CHOICE // cliente escolhe (Carnes, até 2 — RN-70)
+  INCLUDED // vai por padrão (Complementos — RN-71)
+  SEPARATE // vai separado (Saladas — RN-72)
+}
+
+/// Item que vem pré-preenchido todos os dias (editável no dia — RN-11).
+model MenuTemplateFixedItem {
+  id        String      @id @default(uuid()) @db.Uuid
+  sectionId String      @db.Uuid
+  section   MenuSection @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  name      String
+  sortOrder Int
+}
+
+model MenuWeek {
+  id          String      @id @default(uuid()) @db.Uuid
+  weekStart   DateTime    @unique @db.Date // sempre uma segunda-feira
+  status      MenuStatus  @default(DRAFT)
+  title       String // copiado do modelo ao criar a semana
+  footerNote  String?
+  publishedAt DateTime?
+  days        MenuDay[]
+  broadcasts  Broadcast[]
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+}
+
+enum MenuStatus {
+  DRAFT
+  PUBLISHED
+}
+
+model MenuDay {
+  id           String     @id @default(uuid()) @db.Uuid
+  menuWeekId   String     @db.Uuid
+  menuWeek     MenuWeek   @relation(fields: [menuWeekId], references: [id], onDelete: Cascade)
+  date         DateTime   @unique @db.Date
+  isClosed     Boolean    @default(false)
+  closedReason String?
+  items        MenuItem[]
+  orders       Order[]
+}
+
+model MenuItem {
+  id        String            @id @default(uuid()) @db.Uuid
+  menuDayId String            @db.Uuid
+  menuDay   MenuDay           @relation(fields: [menuDayId], references: [id], onDelete: Cascade)
+  sectionId String            @db.Uuid
+  section   MenuSection       @relation(fields: [sectionId], references: [id], onDelete: Restrict)
+  name      String
+  sortOrder Int
+  isFixed   Boolean           @default(false)
+  choices   OrderItemChoice[]
+
+  @@index([menuDayId, sectionId, sortOrder])
+}
+
+/// Tamanho da marmita e preço atual (RN-39).
+model MarmitaSize {
+  id         String      @id @default(uuid()) @db.Uuid
+  name       String      @unique // "Pequena", "Grande"
+  priceCents Int
+  sortOrder  Int
+  active     Boolean     @default(true)
+  orderItems OrderItem[]
+  updatedAt  DateTime    @updatedAt
+}
+
+// ─────────────────────────────────────────────────────────────
+// Pedidos (RN-30 a RN-39, RN-70 a RN-79)
+// ─────────────────────────────────────────────────────────────
+
+model Order {
+  id                 String        @id @default(uuid()) @db.Uuid
+  number             Int           @unique @default(autoincrement()) // "Pedido #42"
+  customerId         String        @db.Uuid
+  customer           Customer      @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  menuDayId          String        @db.Uuid
+  menuDay            MenuDay       @relation(fields: [menuDayId], references: [id], onDelete: Restrict)
+  status             OrderStatus   @default(TODO)
+  channel            Channel
+  fulfillment        Fulfillment
+  deliveryAreaId     String?       @db.Uuid
+  deliveryArea       DeliveryArea? @relation(fields: [deliveryAreaId], references: [id], onDelete: SetNull)
+  address            String?
+  addressReference   String?
+  deliveryFeeCents   Int           @default(0) // RN-77: sem taxa por enquanto
+  paymentMethod      PaymentMethod
+  paymentConfirmedAt DateTime? // RN-79b: conferência manual do Pix
+  notes              String? // observação, impressa em destaque (RN-73)
+  totalCents         Int
+  cancelReason       String?
+  items              OrderItem[]
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+
+  @@index([menuDayId, status])
+}
+
+model OrderItem {
+  id               String            @id @default(uuid()) @db.Uuid
+  orderId          String            @db.Uuid
+  order            Order             @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  sizeId           String            @db.Uuid
+  size             MarmitaSize       @relation(fields: [sizeId], references: [id], onDelete: Restrict)
+  sizeNameSnapshot String // retrato do tamanho (RN-36)
+  unitPriceCents   Int // retrato do preço (RN-36)
+  quantity         Int
+  notes            String?
+  choices          OrderItemChoice[]
+}
+
+/// Carnes escolhidas (até orders.maxMeatChoices — RN-70).
+model OrderItemChoice {
+  id              String    @id @default(uuid()) @db.Uuid
+  orderItemId     String    @db.Uuid
+  orderItem       OrderItem @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+  menuItemId      String?   @db.Uuid
+  menuItem        MenuItem? @relation(fields: [menuItemId], references: [id], onDelete: SetNull)
+  nameSnapshot    String
+  sectionSnapshot String
+}
+
+/// Bairro atendido pela entrega (RN-76) e taxa (RN-77).
+model DeliveryArea {
+  id       String  @id @default(uuid()) @db.Uuid
+  name     String  @unique
+  feeCents Int     @default(0)
+  active   Boolean @default(true)
+  orders   Order[]
+}
+
+enum OrderStatus {
+  TODO // Para fazer
+  IN_PREPARATION // Em preparação
+  DONE // Finalizado
+  CANCELLED
+}
+
+enum Channel {
+  WHATSAPP
+  SITE
+  BALCAO
+}
+
+enum Fulfillment {
+  PICKUP // retirada
+  DELIVERY // entrega
+}
+
+enum PaymentMethod {
+  ON_PICKUP // na retirada
+  ON_DELIVERY // na entrega
+  PIX
+}
+
+// ─────────────────────────────────────────────────────────────
+// Solicitações, elogios e reclamações (RN-40 a RN-42)
+// ─────────────────────────────────────────────────────────────
+
+model Feedback {
+  id           String         @id @default(uuid()) @db.Uuid
+  customerId   String?        @db.Uuid
+  customer     Customer?      @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  type         FeedbackType
+  status       FeedbackStatus @default(NEW)
+  message      String
+  internalNote String?
+  channel      Channel
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  @@index([type, status])
+}
+
+enum FeedbackType {
+  REQUEST // Solicitação
+  COMPLIMENT // Elogio
+  COMPLAINT // Reclamação
+}
+
+enum FeedbackStatus {
+  NEW
+  READ
+  RESOLVED
+}
+
+// ─────────────────────────────────────────────────────────────
+// Chatbot (RN-20 a RN-29, RN-80 a RN-82)
+// ─────────────────────────────────────────────────────────────
+
+model Conversation {
+  id                 String        @id @default(uuid()) @db.Uuid
+  customerId         String        @db.Uuid
+  customer           Customer      @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  state              String        @default("START") // passo da máquina de estados
+  context            Json          @default("{}") // pedido em montagem
+  lastInteractionAt  DateTime      @default(now())
+  botPausedUntil     DateTime? // RN-29
+  handoffRequestedAt DateTime? // pediu atendente (RN-80)
+  messages           ChatMessage[]
+  createdAt          DateTime      @default(now())
+
+  @@index([customerId])
+}
+
+model ChatMessage {
+  id             String        @id @default(uuid()) @db.Uuid
+  conversationId String        @db.Uuid
+  conversation   Conversation  @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  direction      Direction
+  author         MessageAuthor
+  body           String
+  waMessageId    String?       @unique // idempotência do webhook
+  createdAt      DateTime      @default(now())
+
+  @@index([conversationId, createdAt])
+}
+
+enum Direction {
+  INBOUND
+  OUTBOUND
+}
+
+enum MessageAuthor {
+  CUSTOMER
+  BOT
+  HUMAN // gerente respondendo pelo app (eco da coexistência)
+}
+
+// ─────────────────────────────────────────────────────────────
+// Envio semanal do cardápio (RN-27)
+// ─────────────────────────────────────────────────────────────
+
+model Broadcast {
+  id           String               @id @default(uuid()) @db.Uuid
+  kind         BroadcastKind        @default(WEEKLY_MENU)
+  menuWeekId   String?              @db.Uuid
+  menuWeek     MenuWeek?            @relation(fields: [menuWeekId], references: [id], onDelete: SetNull)
+  templateName String
+  status       BroadcastStatus      @default(SCHEDULED)
+  scheduledFor DateTime
+  sentAt       DateTime?
+  recipients   BroadcastRecipient[]
+  createdAt    DateTime             @default(now())
+}
+
+model BroadcastRecipient {
+  id          String         @id @default(uuid()) @db.Uuid
+  broadcastId String         @db.Uuid
+  broadcast   Broadcast      @relation(fields: [broadcastId], references: [id], onDelete: Cascade)
+  customerId  String         @db.Uuid
+  customer    Customer       @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  status      DeliveryStatus @default(PENDING)
+  error       String?
+
+  @@unique([broadcastId, customerId])
+}
+
+enum BroadcastKind {
+  WEEKLY_MENU
+}
+
+enum BroadcastStatus {
+  SCHEDULED
+  SENDING
+  DONE
+  FAILED
+}
+
+enum DeliveryStatus {
+  PENDING
+  SENT
+  DELIVERED
+  READ
+  FAILED
+}
+
+// ─────────────────────────────────────────────────────────────
+// Calendário e configurações
+// ─────────────────────────────────────────────────────────────
+
+/// Feriados e dias fechados (RN-02 a RN-04).
+model Holiday {
+  id     String        @id @default(uuid()) @db.Uuid
+  date   DateTime      @unique @db.Date
+  name   String
+  source HolidaySource
+}
+
+enum HolidaySource {
+  NATIONAL // calculado pelo sistema (src/server/calendar/holidays.ts)
+  MANUAL // cadastrado pela gerente
+}
+
+/// Configurações editáveis no painel. Valores padrão em src/server/settings/defaults.ts.
+model Setting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
+}

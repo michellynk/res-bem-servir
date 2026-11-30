@@ -6,3 +6,4 @@ docs/referencias
 
 # Documentação em Markdown é escrita à mão (tabelas legíveis no diff)
 *.md
+src/generated

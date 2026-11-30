@@ -2,7 +2,7 @@
 
 Sistema do restaurante **RBS – Refeições Bem Servir**: gestão do cardápio semanal, chatbot de atendimento no WhatsApp Business e central de pedidos de marmita, com um site público que mostra o cardápio do dia.
 
-> **Status:** 🏗️ Etapa 0 (Fundação) concluída: projeto rodando com página "em construção". Próxima etapa: **Etapa 1 — Banco de dados e autenticação**.
+> **Status:** 🏗️ Etapas 0 e 1 concluídas: banco de dados, login da gerente e estrutura do painel. Próxima etapa: **Etapa 2 — Gestão do cardápio**.
 
 ---
 
@@ -64,9 +64,9 @@ Fluxo central: **cardápio → chatbot → pedidos**.
 |--------|------------|
 | App (front + back) | Next.js 16 (App Router) + React 19 + TypeScript |
 | UI | Tailwind CSS, shadcn/ui, dnd-kit (kanban) |
-| Banco | PostgreSQL + Prisma ORM |
+| Banco | PostgreSQL + Prisma ORM 7 |
 | Validação | Zod |
-| Autenticação | Auth.js, com papéis `ADMIN` / `STAFF` / `CUSTOMER` |
+| Autenticação | Better Auth (e-mail e senha), com papéis `ADMIN` / `STAFF` / `CUSTOMER` |
 | WhatsApp | WhatsApp Cloud API oficial (Meta) em **coexistência** com o app WhatsApp Business |
 | Testes | Vitest (unidade/domínio), Playwright (E2E, a partir da Etapa 2) |
 | Qualidade | ESLint, Prettier, Husky, Conventional Commits, GitHub Actions |
@@ -82,20 +82,27 @@ Estrutura atual e planejada (✔ = já existe):
 res-bem-servir/
 ├── .github/workflows/ci.yml    # ✔ CI: formatação, lint, tipos, testes e build
 ├── docs/                       # ✔ Documentação de negócio e técnica
-├── prisma/                     # schema.prisma, migrações, seed (Etapa 1)
+├── prisma/                     # ✔ schema.prisma, migrações e seed
 ├── src/
-│   ├── app/                    # ✔ Rotas do Next.js (página inicial "em construção")
+│   ├── app/                    # ✔ Rotas do Next.js
+│   │   ├── login/              # ✔ Login da gerente
+│   │   ├── admin/              # ✔ Painel (Início + páginas das próximas etapas)
+│   │   └── api/auth/           # ✔ Rotas do Better Auth
 │   │   ├── (public)/           # Site público
 │   │   ├── admin/              # Painel da gerente
 │   │   └── api/whatsapp/       # Webhook do chatbot
 │   ├── components/             # ✔ Componentes de UI (shadcn/ui em components/ui)
 │   ├── server/                 # ✔ Regras de negócio (domínio) — ver src/server/README.md
+│   │   ├── auth/               # ✔ session.ts: requirePanelUser() (RN-60, RN-62)
+│   │   ├── settings/           # ✔ defaults.ts: valores padrão das configurações
+│   │   ├── calendar/           # ✔ holidays.ts: feriados nacionais (RN-03)
 │   │   ├── menu/               # ✔ week-period.ts (RN-10, RN-18, RN-19)
 │   │   ├── orders/
 │   │   ├── feedback/
-│   │   ├── calendar/           # Dias úteis e feriados
 │   │   └── chatbot/            # Máquina de estados + cliente WhatsApp
-│   └── lib/                    # ✔ Utilitários (cn; depois db, auth, env)
+│   ├── generated/prisma/       # Prisma Client gerado (fora do Git)
+│   ├── proxy.ts                # ✔ Proteção rápida do /admin
+│   └── lib/                    # ✔ db, auth, env (variáveis validadas), utils
 ├── docker-compose.yml          # ✔ PostgreSQL local
 └── .env.example                # ✔ Variáveis de ambiente (sem valores reais)
 ```
@@ -189,27 +196,41 @@ Lista completa em [docs/ESTUDO_DE_NEGOCIO.md#5-questões-em-aberto](docs/ESTUDO_
 
 ### Rodando localmente
 
-Pré-requisitos: **Node.js 22+** (ver `.nvmrc`) e **Docker** (para o banco, a partir da Etapa 1).
+Pré-requisitos: **Node.js 22+** (ver `.nvmrc`) e **Docker** (para o banco local).
+
+1. Instale as dependências (também gera o Prisma Client):
 
 ```bash
 npm install
 ```
 
+2. Crie o `.env` a partir do exemplo e preencha `AUTH_SECRET` e os dados `SEED_ADMIN_*` da gerente:
+
 ```bash
 cp .env.example .env
 ```
+
+3. Suba o banco, aplique as migrações e crie os dados iniciais:
+
+```bash
+npm run db:up
+```
+
+```bash
+npm run db:migrate
+```
+
+```bash
+npm run db:seed
+```
+
+4. Rode o site:
 
 ```bash
 npm run dev
 ```
 
-Acesse http://localhost:3000.
-
-Banco de dados local (a partir da Etapa 1):
-
-```bash
-npm run db:up
-```
+Site público: http://localhost:3000 · Painel: http://localhost:3000/admin (entre com o e-mail e a senha de `SEED_ADMIN_*`).
 
 ### Scripts
 
@@ -222,5 +243,10 @@ npm run db:up
 | `npm run format` / `format:check` | Formata / confere a formatação (Prettier; arquivos `.md` ficam de fora) |
 | `npm test` / `test:watch` / `test:coverage` | Testes (Vitest) |
 | `npm run db:up` | Sobe o PostgreSQL local (Docker) |
+| `npm run db:migrate` | Cria/aplica migrações em desenvolvimento |
+| `npm run db:deploy` | Aplica migrações em produção |
+| `npm run db:seed` | Dados iniciais (pode rodar mais de uma vez) |
+| `npm run db:generate` | Gera o Prisma Client |
+| `npm run db:studio` | Abre o Prisma Studio para ver os dados |
 
 Ao fazer commit, o **Husky** roda o lint e a formatação nos arquivos alterados e confere se a mensagem segue o **Conventional Commits** (`feat: ...`, `fix: ...`, `docs: ...`).

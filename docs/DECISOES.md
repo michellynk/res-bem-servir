@@ -21,9 +21,11 @@
 ---
 
 ## ADR-002 — PostgreSQL + Prisma
-**Status:** 🟡 Proposta
+**Status:** ✅ Aceita (Etapa 1)
 
-**Decisão:** **PostgreSQL** gerenciado (Neon ou Supabase, plano gratuito) com **Prisma ORM** e migrações versionadas no repositório. Validação de entrada com **Zod**.
+**Decisão:** **PostgreSQL** gerenciado (Neon ou Supabase, plano gratuito) com **Prisma ORM 7** e migrações versionadas no repositório. Validação de entrada com **Zod**.
+
+**Detalhes do Prisma 7:** conexão via driver adapter (`@prisma/adapter-pg`), configuração em `prisma.config.ts` e client gerado em `src/generated/prisma` (fora do Git, gerado no `postinstall`). Em desenvolvimento, o banco local sobe com `docker compose` (PostgreSQL 17).
 
 **Consequências:** dados relacionais (pedidos, cardápio, clientes) bem modelados, migrações rastreáveis e tipos gerados automaticamente.
 
@@ -52,10 +54,17 @@
 
 ---
 
-## ADR-004 — Autenticação com Auth.js e papéis
-**Status:** 🟡 Proposta
+## ADR-004 — Autenticação com Better Auth e papéis
+**Status:** ✅ Aceita (Etapa 1). Substitui a proposta inicial de Auth.js.
 
-**Decisão:** **Auth.js (NextAuth v5)** com login por e-mail e senha (hash com argon2/bcrypt) para a gerente. Autorização pelo campo `role` do `User`, verificada em middleware e na camada de servidor. No futuro, clientes podem entrar por **código via WhatsApp/SMS** (OTP), já que o telefone é a identidade natural deles.
+**Contexto:** o Auth.js v5 (NextAuth) continua em versão beta, e o projeto Auth.js passou a ser mantido pela equipe do Better Auth, que hoje é a recomendação para projetos novos. O Better Auth tem login por e-mail e senha pronto (com hash seguro e limite de tentativas), adaptador para Prisma e integração com Next.js 16.
+
+**Decisão:** **Better Auth** com e-mail e senha para a gerente.
+- **Cadastro público desligado**: a conta da gerente é criada pelo seed (`npm run db:seed`).
+- Sessão em cookie `httpOnly`, válida por 30 dias (a gerente usa o painel no caixa todos os dias).
+- **Autorização em duas camadas:** `src/proxy.ts` (antigo middleware do Next) faz uma checagem rápida do cookie e manda para `/login`. A verificação de verdade, com sessão válida e papel `ADMIN`, fica em `requirePanelUser()` (`src/server/auth/session.ts`). Essa função deve ser chamada em toda página, Server Action e rota que lê ou altera dados do painel.
+- Proteção contra CSRF: o Better Auth recusa logins vindos de endereço diferente de `BETTER_AUTH_URL`.
+- No futuro, clientes podem entrar por **código via WhatsApp** (OTP), já que o telefone é a identidade natural deles (plugin de telefone/OTP do Better Auth).
 
 ---
 
@@ -92,3 +101,14 @@
 **Decisão:** dados sensíveis ficam **só em variáveis de ambiente** (`.env` local, Environment Variables na Vercel). Nunca no código, no banco ou no Git. O `.env` está no `.gitignore`, e o `.env.example` lista os nomes das variáveis **sem valores reais**. As variáveis são validadas com Zod na inicialização (`src/lib/env.ts`), e o app não sobe se faltar alguma.
 
 **Consequências:** trocar a chave Pix exige alterar a variável no servidor e reiniciar o app, não dá para trocar pelo painel. Em troca, ninguém com acesso ao banco ou ao repositório vê esses dados.
+
+---
+
+## ADR-009 — Feriados nacionais calculados no próprio sistema
+**Status:** ✅ Aceita (Etapa 1)
+
+**Contexto:** a proposta inicial (RN-03) era importar os feriados da BrasilAPI. Uma dependência externa pode ficar fora do ar, e a lista de feriados nacionais é fixa em lei, com uma única data móvel: a Paixão de Cristo, que depende da Páscoa.
+
+**Decisão:** calcular os feriados nacionais em `src/server/calendar/holidays.ts` (Páscoa pelo algoritmo de Meeus/Jones/Butcher), com testes. O seed grava os do ano atual e do seguinte, e a gerente cadastra os estaduais, os municipais e as folgas.
+
+**Consequências:** nenhuma dependência de rede. Se uma lei criar ou mudar um feriado nacional, basta alterar a lista no arquivo e o teste correspondente.

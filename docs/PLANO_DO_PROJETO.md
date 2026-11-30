@@ -33,14 +33,16 @@ Futuro   Pedido pelo site / clientes com login
 - **Entrega:** ✅ projeto rodando localmente com página "em construção" (concluída em 2026-11-24).
 
 ## Etapa 1 — Banco de dados e autenticação
-- [ ] Validar a [modelagem](./MODELAGEM_DADOS.md)
-- [ ] `schema.prisma` + primeira migração
-- [ ] Seed: usuária gerente (`ADMIN`), modelo do cardápio atual (Carnes/Complementos/Saladas + itens fixos), tamanhos Pequena/Grande, feriados nacionais do ano
-- [ ] Módulo de configurações (`Setting` + valores padrão em `src/server/settings/defaults.ts`)
-- [ ] Auth.js com login de e-mail/senha; middleware protegendo `/admin`; acesso total para `ADMIN` (RN-62)
-- [ ] `src/lib/env.ts` validando as variáveis de ambiente (inclusive `PIX_KEY`, `PIX_RECEIVER_NAME`) e `.env.example` atualizado (ADR-008)
-- [ ] Layout base do painel (menu lateral: Cardápio, Pedidos, Feedbacks, Chatbot, Configurações)
-- **Entrega:** a gerente faz login e vê o painel vazio.
+- [x] Validar a [modelagem](./MODELAGEM_DADOS.md)
+- [x] `schema.prisma` + primeira migração (`prisma/migrations/…_inicial`), Prisma 7
+- [x] Seed (idempotente): usuária gerente (`ADMIN`), modelo do cardápio atual (Carnes/Complementos/Saladas + itens fixos), tamanhos Pequena/Grande, feriados nacionais do ano atual e do seguinte
+- [x] Feriados nacionais calculados localmente, com testes (`src/server/calendar/holidays.ts`, ADR-009)
+- [x] Módulo de configurações (`Setting` + valores padrão e validação em `src/server/settings/defaults.ts`, com testes)
+- [x] Login com **Better Auth** (e-mail/senha, cadastro público desligado); `src/proxy.ts` protegendo `/admin` + verificação no servidor (`requirePanelUser`); acesso total para `ADMIN` (RN-62, ADR-004)
+- [x] `src/lib/env.ts` validando as variáveis de ambiente (Pix e WhatsApp opcionais até a Etapa 6) e `.env.example` atualizado (ADR-008)
+- [x] Layout base do painel (menu lateral: Início, Cardápio, Pedidos, Feedbacks, Chatbot, Configurações), responsivo
+- [x] CI com PostgreSQL: aplica as migrações e roda o seed duas vezes
+- **Entrega:** ✅ a gerente faz login e vê o painel (concluída em 2026-11-30).
 
 ## Etapa 2 — Gestão do cardápio
 - [ ] Editor do **modelo** do cardápio: seções (criar, renomear, reordenar), itens fixos, título e rodapé (RN-11)
